@@ -1180,6 +1180,7 @@ R.profile=()=>{const sc=$('#s-profile'),st=S.set,TH=['auto','light','dark'],nb=B
  <h2 class="sec">Coach IA</h2>
  <section class="card grp"><div class="srow"><i class="ailg">${AI_I}</i><span>Coach IA nutrition<small id="aiSt">…</small></span><button class="btn sm" id="aiOpen">Ouvrir</button></div>
  <div class="srow col"><span>Clé Gemini gratuite (Google)<small>Utilisée quand l'IA de Claude n'est pas disponible, par exemple dans l'app installée. Gratuite sur aistudio.google.com/apikey, sans carte bancaire.</small></span><input class="keyin" id="aiKey" type="password" autocomplete="off" placeholder="AIza…" value="${esc(DB.ai.gkey)}"></div>
+ <div class="srow col"><span>Clé Mistral gratuite (secours)<small>Optionnelle : prend le relais si Gemini atteint sa limite. Gratuite sur console.mistral.ai (offre Experiment).</small></span><input class="keyin" id="aiKeyM" type="password" autocomplete="off" placeholder="Clé Mistral" value="${esc(DB.ai.mkey)}"></div>
  <button class="srow" id="aiTest"><span>${I.bolt}Tester le coach</span><i class="chev">${I.right}</i></button>
  <button class="srow danger" id="aiClr"><span>${I.trash}Effacer la conversation</span></button></section>
  <h2 class="sec">Apparence</h2>
@@ -1209,7 +1210,8 @@ R.profile=()=>{const sc=$('#s-profile'),st=S.set,TH=['auto','light','dark'],nb=B
  $('#wipe',sc).onclick=async()=>{if(await ask('Tout effacer ?','Tous les profils, séances, pesées, photos et réglages seront supprimés définitivement de ce téléphone.','Tout effacer')){clearTimeout(saveT);DB=null;try{localStorage.removeItem(KEY)}catch(e){}try{await pClear()}catch(e){}location.reload()}};
  $('#aiOpen',sc).onclick=openAI;
  $('#aiKey',sc).onchange=e=>{const k=e.target.value.trim();if(k&&!/^AIza[\w-]{20,}$/.test(k)){toast('Clé invalide : elle commence par AIza');return}DB.ai.gkey=k;save();aiStatus();toast(k?'Clé Gemini enregistrée':'Clé supprimée',I.ai)};
- $('#aiTest',sc).onclick=async()=>{toast('Test en cours…');try{const t=await aiAsk([{role:'user',content:'Réponds uniquement « Coach IA prêt ! » suivi d\'un conseil nutrition de 10 mots maximum.'}],{quick:true});toast(t.slice(0,100),I.ai);buzz()}catch(e){toast(e.message==='NOENGINE'?'Ajoute d\'abord ta clé Gemini gratuite':e.message)}};
+ $('#aiKeyM',sc).onchange=e=>{const k=e.target.value.trim();if(k&&k.length<20){toast('Clé Mistral invalide');return}DB.ai.mkey=k;save();aiStatus();toast(k?'Clé Mistral enregistrée':'Clé Mistral supprimée',I.ai)};
+ $('#aiTest',sc).onclick=async()=>{toast('Test en cours…');try{const t=await aiAsk([{role:'user',content:'Réponds uniquement « Coach IA prêt ! » suivi d\'un conseil nutrition de 10 mots maximum.'}],{quick:true});toast(t.slice(0,100),I.ai);buzz()}catch(e){toast(e.message==='NOENGINE'?'Ajoute d\'abord ta clé Gemini gratuite':e.message,I.x)}};
  $('#aiClr',sc).onclick=async()=>{if(await ask('Effacer la conversation ?','L\'historique avec le coach IA sera supprimé.','Effacer')){S.chat=[];save();toast('Conversation effacée')}};
  aiStatus();
  counts(sc)};
@@ -1391,10 +1393,11 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();if
 /* ---------- AI COACH ---------- */
 const AI_I=ic('<path d="M12 7.6c-1.6-1.3-4.6-1.3-6.1.7C4.3 10.4 4.9 14.6 7 17.5c1.3 1.9 2.6 2.9 4 2.2.6-.3 1.4-.3 2 0 1.4.7 2.7-.3 4-2.2 1.3-1.9 1.9-4.2 1.6-6.2"/><path d="M12 7.6c0-1.9.9-3.4 2.6-4.1"/><path class="spk" d="M18.6 2l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" fill="currentColor" stroke="none"/>');
 I.ai=AI_I;I.send=ic('<path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/>');I.stop=ic('<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none"/>');
-DB.ai=Object.assign({gkey:''},DB.ai||{});delete DB.ai.key;delete DB.ai.model;
+DB.ai=Object.assign({gkey:'',mkey:''},DB.ai||{});delete DB.ai.key;delete DB.ai.model;
 let SAMPLE=null,sampleP=null;
 try{if(window.claude&&typeof window.claude.use==='function')sampleP=window.claude.use('sample').then(s=>{SAMPLE=s||null;aiStatus();return SAMPLE}).catch(()=>null)}catch(e){}
-async function engine(){if(SAMPLE)return 'sample';if(sampleP&&!DB.ai.gkey){const s=await Promise.race([sampleP,new Promise(r=>setTimeout(()=>r(null),12000))]);if(s)return 'sample'}if(DB.ai.gkey)return 'gemini';return null}
+const hasKey=()=>!!(DB.ai.gkey||DB.ai.mkey);
+async function engine(){if(SAMPLE)return 'sample';if(sampleP&&!hasKey()){const s=await Promise.race([sampleP,new Promise(r=>setTimeout(()=>r(null),12000))]);if(s)return 'sample'}if(DB.ai.gkey)return 'gemini';if(DB.ai.mkey)return 'mistral';return null}
 function targets(){const lw=lastWeight(),a=age(),h=num(P.h);if(!lw||!a||!h)return null;const kg=lw.kg,act=S.set.act||1.55,g=P.goal||'forme';
  const bmr=10*kg+6.25*h-5*a+(P.sex==='f'?-161:5),m=Math.round(bmr*act/10)*10,kcal=m+{masse:300,seche:-400,force:200,forme:0}[g],p=Math.round(kg*{masse:1.8,seche:2.2,force:2,forme:1.6}[g]),f=Math.round(kg*.9),c=Math.max(0,Math.round((kcal-p*4-f*9)/4));return{m,kcal,p,f,c,bmr:Math.round(bmr)}}
 const todayMeals=()=>S.meals.filter(m=>dk(m.t)===dk(Date.now())).sort((a,b)=>a.t-b.t);
@@ -1447,12 +1450,27 @@ async function gemCall({system,messages,onText,signal,image,max=8192}){const con
  for(;;){const{done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;
   while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line.startsWith('data:'))continue;let j;try{j=JSON.parse(line.slice(5))}catch(e){continue}if(j.error)throw new Error(j.error.message||'Erreur Gemini');const d=tx(j);if(d){txt+=d;onText(txt)}}}
  if(!txt)throw new Error('Le coach n\'a pas pu répondre, réessaie.');return txt}
+async function misCall({system,messages,onText,signal,image,max=4096}){const msgs=[];if(system)msgs.push({role:'system',content:system});
+ for(let i=0;i<messages.length;i++){const m=messages[i];msgs.push({role:m.role,content:i===messages.length-1&&image?[{type:'text',text:m.content},{type:'image_url',image_url:'data:image/jpeg;base64,'+await b64(image)}]:m.content})}
+ let r;try{r=await fetch('https://api.mistral.ai/v1/chat/completions',{method:'POST',signal,headers:{'content-type':'application/json','authorization':'Bearer '+DB.ai.mkey},body:JSON.stringify({model:'mistral-medium-latest',messages:msgs,max_tokens:max,stream:!!onText})})}catch(e){if(e.name==='AbortError')throw e;throw new Error('Mistral injoignable (connexion ou blocage du navigateur).')}
+ if(!r.ok){let m='';try{const j=await r.json();m=j.message||j.detail||(j.error&&j.error.message)||''}catch(e){}throw new Error(r.status===401?'Clé Mistral invalide. Vérifie-la dans Profil > Coach IA.':r.status===429?'Limite gratuite Mistral atteinte, réessaie dans un instant.':(typeof m==='string'&&m)||('Erreur Mistral '+r.status))}
+ if(!onText){const j=await r.json();const c=j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content;return Array.isArray(c)?c.map(x=>x.text||'').join(''):(c||'')}
+ const rd=r.body.getReader(),dec=new TextDecoder();let buf='',txt='';
+ for(;;){const{done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;
+  while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line.startsWith('data:'))continue;const d=line.slice(5).trim();if(d==='[DONE]')continue;let j;try{j=JSON.parse(d)}catch(e){continue}
+   const c=j.choices&&j.choices[0]&&j.choices[0].delta&&j.choices[0].delta.content;const t=Array.isArray(c)?c.map(x=>x.text||'').join(''):(c||'');if(t){txt+=t;onText(txt)}}}
+ if(!txt)throw new Error('Mistral n\'a pas pu répondre, réessaie.');return txt}
+async function keyAsk(o){const order=[DB.ai.gkey&&'gemini',DB.ai.mkey&&'mistral'].filter(Boolean);let last=null;
+ for(const prov of order){let started=false;const oo={...o,onText:o.onText?t=>{started=true;o.onText(t)}:undefined};
+  try{const t=prov==='gemini'?await gemCall(oo):await misCall(oo);lastProv=prov;aiStatus();return t}catch(e){if(e&&e.name==='AbortError')throw e;last=e;if(started)throw e}}
+ throw last||new Error('NOENGINE')}
+let lastProv=null;
 async function aiAsk(msgs,{system,onText,image,quick,signal}={}){const eng=await engine();if(!eng)throw new Error('NOENGINE');
  if(eng==='sample'){const input=msgs.map((m,i)=>({role:m.role,content:i===0&&system?system+'\n\n---\n\n'+m.content:m.content}));
   const opts={cache:false,modelTier:quick?'quick':'complex'};if(signal)opts.signal=signal;if(onText)opts.onText=({text})=>onText(text);
   if(image){try{const l=SAMPLE.limits?await SAMPLE.limits():null;if(l&&l.images)opts.images=[image]}catch(e){}}
   try{const r=await SAMPLE(input,opts);return r.text}catch(e){if(e&&e.code==='not_granted')throw new Error('Accès à l\'IA refusé. Autorise-le pour utiliser le coach.');if(e&&e.code==='rate_limited')throw new Error('Trop de demandes, réessaie dans un instant.');if(e&&e.name==='AbortError')throw e;throw new Error((e&&e.message)||'Le coach n\'a pas pu répondre.')}}
- return gemCall({system,messages:msgs,onText,signal,image,max:quick?2048:8192})}
+ return keyAsk({system,messages:msgs,onText,signal,image,max:quick?2048:8192})}
 function md(src){const L=esc(src).split('\n'),out=[];let list=null,tbl=null;
  const inl=s=>s.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/(^|[^*])\*(?!\s)(.+?)\*/g,'$1<em>$2</em>').replace(/`([^`]+)`/g,'<code>$1</code>');
  const flush=()=>{if(list){out.push(`<${list.t}>${list.i.map(x=>`<li>${inl(x)}</li>`).join('')}</${list.t}>`);list=null}if(tbl){const rows=tbl.filter(r=>!/^\s*\|?\s*:?-{2,}/.test(r)).map(r=>r.replace(/^\s*\||\|\s*$/g,'').split('|').map(c=>inl(c.trim())));out.push(`<div class="tw"><table>${rows.map((r,i)=>`<tr>${r.map(c=>i?`<td>${c}</td>`:`<th>${c}</th>`).join('')}</tr>`).join('')}</table></div>`);tbl=null}};
@@ -1469,7 +1487,7 @@ function md(src){const L=esc(src).split('\n'),out=[];let list=null,tbl=null;
 const ai=$('#ai'),aiM=$('#aiM'),aiW=$('#aiW'),aiIn=$('#aiIn');let aiImg=null,aiBusy=false,aiCtrl=null;
 $('#aiFab').innerHTML=AI_I;$('#aiHL').innerHTML=AI_I;$('#aiClose').innerHTML=I.down;$('#aiMenu').innerHTML=I.dots;$('#aiPhB').innerHTML=I.camera;$('#aiSend').innerHTML=I.send;
 const SUGG=[['target','Calcule mes besoins','Calcule mes besoins caloriques et mes macros pour mon objectif, avec le détail du calcul.'],['list','Plan repas sur 1 jour','Fais-moi un plan de repas complet pour une journée type adaptée à mon objectif, avec grammages, kcal et macros en tableau.'],['bolt','Avant / après séance','Que manger avant et après mes séances de musculation, et à quel moment ?'],['dumb','Prise de masse sans gras','Comment faire une prise de masse propre sans prendre trop de gras ?'],['flame','Sécher sans perdre de muscle','Comment perdre du gras sans perdre de muscle ?'],['star','Compléments utiles ?','Quels compléments ont vraiment un intérêt prouvé pour la musculation, et lesquels sont inutiles ?'],['cal','Liste de courses','Fais-moi une liste de courses pour la semaine, petit budget, adaptée à mon objectif.'],['camera','Analyser mon assiette','PHOTO']];
-function aiStatus(){engine().then(e=>{$('#aiDot').classList.toggle('off',!e);$('#aiStat').textContent=e==='sample'?'En ligne · Claude (gratuit)':e==='gemini'?'En ligne · Gemini (gratuit)':'À activer gratuitement';const st=$('#aiSt');if(st)st.textContent=e==='sample'?'Actif via ton compte Claude · gratuit':e==='gemini'?'Actif via Google Gemini · gratuit':'Non activé'})}
+function aiStatus(){engine().then(e=>{$('#aiDot').classList.toggle('off',!e);const kp=[DB.ai.gkey&&'Gemini',DB.ai.mkey&&'Mistral'].filter(Boolean),cur=lastProv==='mistral'&&DB.ai.mkey?'Mistral':kp[0];$('#aiStat').textContent=e==='sample'?'En ligne · Claude (gratuit)':e?'En ligne · '+cur+' (gratuit)':'À activer gratuitement';const st=$('#aiSt');if(st)st.textContent=e==='sample'?'Actif via ton compte Claude · gratuit':e?(kp.length>1?'Actif via Gemini, avec Mistral en secours · gratuit':'Actif via '+kp[0]+' · gratuit'):'Non activé'})}
 function aiIntro(){const T=targets(),lw=lastWeight();
  return `<div class="aiintro"><span class="ailg xl">${AI_I}</span><h2>Salut ${esc(P.name)} !</h2><p>Je suis ton coach nutrition. Prise de masse, sèche, repas, compléments, recettes : je connais ton profil et tes séances pour te répondre au plus juste.</p>
  <div class="chips">${[P.sex==='f'?'Femme':'Homme',age()&&age()+' ans',num(P.h)&&P.h+' cm',lw&&fmt(lw.kg,1)+' kg',GOALS[P.goal||'forme'],T&&fmt(T.kcal)+' kcal/j'].filter(Boolean).map(x=>`<span class="chip" style="--c:var(--acc)">${esc(x)}</span>`).join('')}</div></div>
@@ -1480,7 +1498,7 @@ function renderChat(){aiW.innerHTML=S.chat.length?S.chat.map(m=>msgHTML(m)).join
 const msgHTML=m=>m.role==='user'?`<div class="msg u">${m.img?`<span class="ph">${I.camera}Photo</span>\n`:''}${esc(m.content)}</div>`:`<div class="msg a ${m.err?'err':''}">${m.err?esc(m.content):md(m.content)}</div>`;
 const setupHTML=()=>`<div class="aisetup"><b>Active ton coach gratuitement</b><p class="mut small" style="margin:6px 0 0">Ici, l'IA de Claude n'est pas accessible. Utilise l'IA gratuite de Google (Gemini) : aucune carte bancaire, il suffit d'un compte Google.</p>
  <ol><li>Ouvre <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> et connecte-toi avec ton compte Google</li><li>Appuie sur « Create API key » (créer une clé)</li><li>Copie la clé (elle commence par AIza) et colle-la ici</li></ol>
- <div class="row"><input id="kIn" type="password" placeholder="AIza…" autocomplete="off"><button class="btn sm" id="kOk" style="height:46px">OK</button></div><p class="mut small" style="margin:8px 0 0">100 % gratuit, avec un nombre de messages limité par minute. La clé reste uniquement sur ce téléphone.</p></div>`;
+ <div class="row"><input id="kIn" type="password" placeholder="AIza…" autocomplete="off"><button class="btn sm" id="kOk" style="height:46px">OK</button></div><p class="mut small" style="margin:8px 0 0">100 % gratuit, avec un nombre de messages limité par minute. La clé reste uniquement sur ce téléphone. Tu peux ajouter une clé Mistral gratuite en secours dans Profil > Coach IA.</p></div>`;
 function bindSetup(box){$('#kOk',box).onclick=()=>{const k=$('#kIn',box).value.trim();if(!/^AIza[\w-]{20,}$/.test(k)){toast('Clé invalide : elle commence par AIza');return}DB.ai.gkey=k;save();box.innerHTML='';aiStatus();toast('Coach IA activé',I.ai);buzz()}}
 function aiScroll(force){const near=aiM.scrollHeight-aiM.scrollTop-aiM.clientHeight<160;if(force||near)aiM.scrollTop=aiM.scrollHeight}
 function openAI(){document.body.classList.add('aiopen');ai.classList.add('open');renderChat();aiStatus();buzz();setTimeout(()=>aiScroll(true),50)}
